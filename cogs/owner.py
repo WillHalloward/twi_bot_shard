@@ -242,6 +242,10 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
         if not re.match(r"^[a-zA-Z0-9_.]+$", cog):
             raise ValidationError(message="Cog name contains invalid characters")
 
+        # Loading an extension imports it, so only accept the bot's own cogs.
+        if cog not in COGS:
+            raise ValidationError(message=f"Unknown cog: {cog}")
+
         # Check if cog is already loaded
         if cog in self.bot.extensions:
             await interaction.followup.send(

@@ -56,10 +56,10 @@ class TestOwnerCogLoad:
             type(bot), "extensions", new_callable=PropertyMock, return_value={}
         ):
             # Call the command using callback pattern for grouped commands
-            await cog.load_cog.callback(cog, interaction, cog="cogs.test")
+            await cog.load_cog.callback(cog, interaction, cog="cogs.info")
 
             # Verify load_extension was called
-            bot.load_extension.assert_called_once_with("cogs.test")
+            bot.load_extension.assert_called_once_with("cogs.info")
 
             # Verify response was sent
             assert interaction.response.defer.called or interaction.followup.send.called
@@ -87,10 +87,10 @@ class TestOwnerCogLoad:
             type(bot),
             "extensions",
             new_callable=PropertyMock,
-            return_value={"cogs.test": MagicMock()},
+            return_value={"cogs.info": MagicMock()},
         ):
             # Call the command using callback pattern
-            await cog.load_cog.callback(cog, interaction, cog="cogs.test")
+            await cog.load_cog.callback(cog, interaction, cog="cogs.info")
 
             # Verify load_extension was NOT called
             bot.load_extension.assert_not_called()
