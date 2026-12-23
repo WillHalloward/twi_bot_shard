@@ -542,23 +542,31 @@ class Database:
         """
 
         class TransactionWrapper:
-            def __init__(self, conn, transaction) -> None:
+            def __init__(self, pool, conn, transaction) -> None:
+                self.pool = pool
                 self.conn = conn
                 self.transaction = transaction
 
             async def __aenter__(self) -> "TransactionWrapper":
-                await self.transaction.__aenter__()
+                try:
+                    await self.transaction.__aenter__()
+                except BaseException:
+                    # __aexit__ is not called when __aenter__ fails.
+                    await self.pool.release(self.conn)
+                    raise
                 return self
 
             async def __aexit__(self, exc_type, exc_val, exc_tb) -> None:
                 try:
                     await self.transaction.__aexit__(exc_type, exc_val, exc_tb)
                 finally:
-                    await self.conn.close()
+                    # Hand the connection back. Closing it would make every
+                    # transaction pay for a new database connection.
+                    await self.pool.release(self.conn)
 
         conn = await self.pool.acquire()
         transaction = conn.transaction()
-        return TransactionWrapper(conn, transaction)
+        return TransactionWrapper(self.pool, conn, transaction)
 
     async def execute_in_transaction(
         self,
