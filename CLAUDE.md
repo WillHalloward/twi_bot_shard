@@ -306,7 +306,8 @@ The stats module uses a mixin architecture — `stats.py` is the only loadable c
 - `stats_commands.py`: Defines `StatsCommandsMixin` — owner commands for data management and comprehensive save operations — and `StatsQueriesMixin` — query commands for retrieving statistics
 - `stats_listeners.py`: Defines `StatsListenersMixin` — real-time event listeners for message tracking, plus utility functions (`save_message`, `perform_comprehensive_save`)
 - Only `stats.py` has a `setup()` function and is registered (as `cogs.stats`) in the cog registry
-- Stats listeners are unsubscribed in main.py to prevent duplicate handling
+- `stats_catchup.py`: Defines `StatsCatchupMixin` — saves the messages sent while the bot was offline, in a background task after connecting (progress is kept in the `message_catchup` table)
+- Messages are recorded in production and staging only; main.py unsubscribes the message listeners elsewhere
 
 ### Performance Considerations
 

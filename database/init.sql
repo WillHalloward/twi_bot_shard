@@ -743,6 +743,14 @@ CREATE INDEX IF NOT EXISTS gallery_migration_channel_id_index ON gallery_migrati
 CREATE INDEX IF NOT EXISTS gallery_migration_migrated_index ON gallery_migration (migrated);
 CREATE INDEX IF NOT EXISTS gallery_migration_needs_review_index ON gallery_migration (needs_manual_review, reviewed);
 
+-- Channels whose messages from the bot's downtime still have to be saved
+CREATE TABLE IF NOT EXISTS message_catchup
+(
+    channel_id bigint NOT NULL
+        CONSTRAINT message_catchup_pk PRIMARY KEY,
+    after_id   bigint NOT NULL
+);
+
 -- ============================================================================
 -- PART 11: GRANT PERMISSIONS (if needed)
 -- ============================================================================

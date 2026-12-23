@@ -329,8 +329,10 @@ class Cognita(commands.Bot):
             f"Global exception handler set up in {self.startup_times['exception_handler_init']:.2f}s"
         )
 
-        # Unsubscribe stats listeners if the stats cog is loaded
-        if self.loaded_extensions.get("cogs.stats", False):
+        # Only production and staging record messages; see cogs.stats_catchup.
+        if self.loaded_extensions.get("cogs.stats", False) and not (
+            config.is_production() or config.is_staging()
+        ):
             start_time = time.time()
             self.unsubscribe_stats_listeners()
             self.startup_times["unsubscribe_stats"] = time.time() - start_time
@@ -413,63 +415,6 @@ class Cognita(commands.Bot):
 
         # Log startup time summary
         self.log_startup_time_summary()
-
-        # Check if environment is production and run comprehensive save
-        if config.ENVIRONMENT == config.Environment.PRODUCTION:
-            self.logger.info(
-                "Production environment detected - starting comprehensive save operation"
-            )
-            try:
-                from cogs.stats_listeners import perform_comprehensive_save
-
-                # Define a simple progress callback for logging
-                async def log_progress(
-                    guilds_processed,
-                    total_guilds,
-                    channels_processed,
-                    messages_saved,
-                    errors_encountered,
-                    elapsed_time,
-                    current_guild_name,
-                ) -> None:
-                    self.logger.info(
-                        f"Comprehensive save progress: {guilds_processed}/{total_guilds} guilds, "
-                        f"{channels_processed} channels, {messages_saved} messages saved, "
-                        f"{errors_encountered} errors, elapsed: {elapsed_time}, "
-                        f"current guild: {current_guild_name}"
-                    )
-
-                # Define a completion callback for logging
-                async def log_completion(results) -> None:
-                    self.logger.info(
-                        f"Comprehensive save completed: {results['guilds_processed']} guilds processed, "
-                        f"{results['channels_processed']} channels processed, "
-                        f"{results['messages_saved']} messages saved, "
-                        f"{results['errors_encountered']} errors encountered, "
-                        f"total time: {results['total_time']}"
-                    )
-
-                # Run the comprehensive save operation
-                start_time = time.time()
-                await perform_comprehensive_save(
-                    self,
-                    progress_callback=log_progress,
-                    completion_callback=log_completion,
-                )
-                comprehensive_save_time = time.time() - start_time
-                self.startup_times["comprehensive_save"] = comprehensive_save_time
-
-                self.logger.info(
-                    f"Production comprehensive save completed in {comprehensive_save_time:.2f}s"
-                )
-
-            except Exception as e:
-                error_details = "".join(
-                    traceback.format_exception(type(e), e, e.__traceback__)
-                )
-                self.logger.error(
-                    f"Failed to run comprehensive save in production: {e}\n{error_details}"
-                )
 
     async def load_extensions(self) -> None:
         """Load critical extensions (cogs) at startup.
@@ -636,9 +581,7 @@ class Cognita(commands.Bot):
     def unsubscribe_stats_listeners(self) -> None:
         """Unsubscribe event listeners from the stats cog.
 
-        This method removes specific event listeners from the stats cog to prevent
-        duplicate event handling. This is necessary because the stats cog registers
-        its own event listeners, but we need to control when they are active.
+        Used in development and testing, where messages should not be recorded.
         """
         stats_cog = self.get_cog("stats")
         if stats_cog is None:

@@ -13,6 +13,7 @@ The cog tracks:
 Architecture:
 - StatsCommandsMixin: Owner commands for data management
 - StatsListenersMixin: Real-time event listeners
+- StatsCatchupMixin: Saves messages sent while the bot was offline
 - StatsQueriesMixin: User-facing query commands
 - Background tasks integrated directly in this module
 """
@@ -27,6 +28,7 @@ from discord.ext import commands, tasks
 import config
 from utils.sentry_setup import capture_exception
 
+from .stats_catchup import StatsCatchupMixin
 from .stats_commands import StatsCommandsMixin, StatsQueriesMixin
 from .stats_listeners import StatsListenersMixin
 
@@ -37,6 +39,7 @@ if TYPE_CHECKING:
 class StatsCogs(  # type: ignore[call-arg]  # discord.py Cog name= kwarg
     StatsCommandsMixin,
     StatsListenersMixin,
+    StatsCatchupMixin,
     StatsQueriesMixin,
     commands.Cog,
     name="stats",
@@ -67,6 +70,7 @@ class StatsCogs(  # type: ignore[call-arg]  # discord.py Cog name= kwarg
         """
         self.bot = bot
         self.logger = structlog.get_logger("cogs.stats")
+        self._init_catchup()
 
         # Start the background stats loop if not in test mode
         if config.logfile != "test":
@@ -83,12 +87,14 @@ class StatsCogs(  # type: ignore[call-arg]  # discord.py Cog name= kwarg
         if hasattr(self, "stats_loop") and self.stats_loop.is_running():
             self.stats_loop.cancel()
             self.logger.info("stats_loop_stopped")
+        await self._stop_catchup()
 
     async def cog_load(self) -> None:
         """Setup when the cog is loaded.
 
         Performs any necessary initialization after the cog is added to the bot.
         """
+        await self._note_gap_before_connecting()
         self.logger.info("stats_cog_loaded")
 
     @commands.Cog.listener()
@@ -364,9 +370,14 @@ class StatsCogs(  # type: ignore[call-arg]  # discord.py Cog name= kwarg
     async def before_stats_loop(self) -> None:
         """Preparation task that runs before the stats loop starts.
 
-        Ensures the bot is ready before starting the background task.
+        Ensures the bot is ready before starting the background task, and gives
+        the catch-up some time, so the first report includes missed messages.
         """
         await self.bot.wait_until_ready()
+        try:
+            await asyncio.wait_for(self._catchup_settled.wait(), timeout=600)
+        except TimeoutError:
+            self.logger.info("stats_loop_not_waiting_for_catchup")
         self.logger.info("stats_loop_ready")
 
     @stats_loop.error
