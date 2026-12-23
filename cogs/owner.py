@@ -777,6 +777,9 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
             f"OWNER COMMAND: User {interaction.user.id} executing: {full_command}"
         )
 
+        # Commands may run for 30 seconds; Discord drops the interaction after 3.
+        await interaction.response.defer()
+
         try:
             # Execute the command with timeout and security restrictions.
             # asyncio's subprocess support runs the child process without
@@ -828,7 +831,7 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
             if len(final_output) > 1900:
                 final_output = final_output[:1900] + "\n... (message truncated)"
 
-            await interaction.response.send_message(final_output)
+            await interaction.followup.send(final_output)
 
             # Log successful execution
             logging.info(
