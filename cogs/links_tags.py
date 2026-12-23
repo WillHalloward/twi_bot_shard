@@ -171,11 +171,11 @@ class LinkTags(commands.Cog, name="Links"):  # type: ignore[call-arg]  # discord
                 # Handle "Uncategorized" as a special case
                 if category.lower() == "uncategorized":
                     query_r = await self.bot.db.fetch(
-                        "SELECT title FROM links WHERE tag IS NULL ORDER BY NULLIF(regexp_replace(title, '\\D', '', 'g'), '')::int, title"
+                        "SELECT title FROM links WHERE tag IS NULL ORDER BY NULLIF(regexp_replace(title, '\\D', '', 'g'), '')::numeric, title"
                     )
                 else:
                     query_r = await self.bot.db.fetch(
-                        "SELECT title FROM links WHERE lower(tag) = lower($1) ORDER BY NULLIF(regexp_replace(title, '\\D', '', 'g'), '')::int, title",
+                        "SELECT title FROM links WHERE lower(tag) = lower($1) ORDER BY NULLIF(regexp_replace(title, '\\D', '', 'g'), '')::numeric, title",
                         category,
                     )
             except asyncpg.PostgresError as e:
@@ -510,7 +510,7 @@ class LinkTags(commands.Cog, name="Links"):  # type: ignore[call-arg]  # discord
         try:
             # Keep raw SQL for complex ORDER BY with regexp_replace
             query_r = await self.bot.db.fetch(
-                "SELECT title FROM links WHERE lower(tag) = lower($1) ORDER BY NULLIF(regexp_replace(title, '\\D', '', 'g'), '')::int",
+                "SELECT title FROM links WHERE lower(tag) = lower($1) ORDER BY NULLIF(regexp_replace(title, '\\D', '', 'g'), '')::numeric",
                 tag,
             )
         except asyncpg.PostgresError as e:
