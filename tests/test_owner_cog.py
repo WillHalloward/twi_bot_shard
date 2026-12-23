@@ -403,7 +403,7 @@ class TestOwnerCogSQL:
         bot = await TestSetup.create_test_bot()
 
         # Mock database fetch
-        bot.db.fetch = AsyncMock(
+        bot.db.fetch_read_only = AsyncMock(
             return_value=[{"id": 1, "name": "test1"}, {"id": 2, "name": "test2"}]
         )
 
@@ -418,8 +418,8 @@ class TestOwnerCogSQL:
             cog, interaction, query="SELECT * FROM test", allow_modifications=False
         )
 
-        # Verify database fetch was called
-        bot.db.fetch.assert_called_once()
+        # Verify the query ran in a read-only transaction
+        bot.db.fetch_read_only.assert_called_once()
 
         # Cleanup
         await TestTeardown.teardown_bot(bot)

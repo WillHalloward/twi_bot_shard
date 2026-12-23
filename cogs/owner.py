@@ -1313,8 +1313,14 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
 
         try:
             # Execute the query with appropriate method
-            if first_word in READ_ONLY_OPERATIONS:
-                results = await self.bot.db.fetch(query)
+            if first_word in READ_ONLY_OPERATIONS or not allow_modifications:
+                # The checks above only look at the text (EXPLAIN ANALYZE
+                # DELETE, SELECT INTO, MERGE, ... get past them), so without
+                # allow_modifications the database itself refuses writes.
+                if allow_modifications:
+                    results = await self.bot.db.fetch(query)
+                else:
+                    results = await self.bot.db.fetch_read_only(query)
 
                 if not results:
                     completion_msg = (
@@ -1605,7 +1611,7 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
             )
 
             try:
-                results = await self.bot.db.fetch(sql_query)
+                results = await self.bot.db.fetch_read_only(sql_query)
                 logging.info(
                     f"OWNER ASK_DB: Query executed successfully, returned {len(results) if results else 0} rows"
                 )
