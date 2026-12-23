@@ -8,7 +8,7 @@ Welcome to Twi Bot Shard (Cognita) development! This guide will help you set up 
 
 Before you begin, ensure you have:
 
-- **Python 3.12.9** (exact version required - see `pyproject.toml`)
+- **Python 3.12** (3.12.9 or newer - see `pyproject.toml`)
 - **PostgreSQL 12+** database server
 - **Git** for version control
 - **uv** package manager (recommended) or pip
@@ -298,7 +298,7 @@ rows = await self.bot.db.fetch(
 **Import errors:**
 - Reinstall dependencies: `uv pip install -e .`
 - Verify virtual environment is activated
-- Check Python version: `python --version` (should be 3.12.9)
+- Check Python version: `python --version` (should be 3.12.9 or a newer 3.12)
 
 **SSL certificate errors:**
 - Verify certificate files exist and have correct permissions

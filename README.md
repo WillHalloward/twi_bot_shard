@@ -61,7 +61,7 @@ For detailed setup instructions, see the [Getting Started Guide](docs/developer/
 
 ## Requirements
 
-- Python 3.12.9
+- Python 3.12 (3.12.9 or newer)
 - PostgreSQL database
 - Discord Bot Token
 - Various API keys (see [Environment Variables](docs/developer/environment-variables.md))
