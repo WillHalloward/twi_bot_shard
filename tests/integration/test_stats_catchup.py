@@ -3,6 +3,7 @@
 import asyncio
 import importlib
 import os
+import sys
 import types
 from collections.abc import AsyncIterator, Callable
 from datetime import UTC, datetime, timedelta
@@ -125,8 +126,12 @@ def start(real_db, monkeypatch) -> Callable[..., Any]:
     # "from cogs import stats" could return a copy from an earlier test.
     stats = importlib.import_module("cogs.stats")
     stats_catchup = importlib.import_module("cogs.stats_catchup")
-    config = stats_catchup.config
+    # test_integration.py puts a mock in place of config while pytest collects the
+    # tests, and stats_catchup may have kept it. A mock says yes to is_production().
+    monkeypatch.delitem(sys.modules, "config", raising=False)
+    config = importlib.import_module("config")
 
+    monkeypatch.setattr(stats_catchup, "config", config)
     monkeypatch.setattr(config, "logfile", "test")
     monkeypatch.setattr(config, "ENVIRONMENT", config.Environment.PRODUCTION)
     monkeypatch.setattr(stats_catchup, "PAUSE_SECONDS", 0)
@@ -431,12 +436,15 @@ async def test_server_missing_at_first_is_done_later(real_db, start) -> None:
     assert await _saved(real_db) == sorted(a.messages)
 
 
-async def test_nothing_runs_in_development(real_db, start, monkeypatch) -> None:
+@pytest.mark.parametrize("environment", ["development", "testing"])
+async def test_nothing_runs_outside_production_and_staging(
+    real_db, start, monkeypatch, environment: str
+) -> None:
     config = importlib.import_module("cogs.stats_catchup").config
     a = Channel(1)
     guild = _guild(a)
     await _seen(real_db, a, _id(60))
-    monkeypatch.setattr(config, "ENVIRONMENT", config.Environment.DEVELOPMENT)
+    monkeypatch.setattr(config, "ENVIRONMENT", environment)
 
     cog = await start(guild, run=False)
     await cog._catchup_on_ready()
