@@ -137,6 +137,9 @@ class Cognita(commands.Bot):
             http_client: HTTP client with connection pooling
             **kwargs: Arbitrary keyword arguments to pass to the parent class
         """
+        # Saved links, quotes and similar user text are sent back to channels;
+        # none of it may ping a whole server. Role and user pings still work.
+        kwargs.setdefault("allowed_mentions", discord.AllowedMentions(everyone=False))
         super().__init__(*args, **kwargs)
         self.initial_extensions: Sequence[str] = initial_extensions
 
