@@ -899,7 +899,11 @@ class Cognita(commands.Bot):
         """
         await self.wait_until_ready()
         while not self.is_closed():
-            await self.change_presence(activity=discord.Game(next(status)))
+            try:
+                await self.change_presence(activity=discord.Game(next(status)))
+            except Exception as e:
+                # Typically a reconnect in progress; the next round tries again.
+                self.logger.warning(f"Could not update status: {e}")
             await asyncio.sleep(10)
 
     async def periodic_cleanup(self) -> None:
@@ -920,12 +924,11 @@ class Cognita(commands.Bot):
                 # Only recreate the shared session if it's been idle
                 # The webhook operations now use fresh sessions, so this won't cause conflicts
                 if hasattr(self.http_client, "_session") and self.http_client._session:
-                    # Check if the session has any active connections
+                    # Check if the session has requests in flight. _acquired
+                    # holds connections in use; _conns only holds idle ones.
                     connector = self.http_client._session.connector
-                    if connector and hasattr(connector, "_conns"):
-                        active_connections = sum(
-                            len(conns) for conns in connector._conns.values()
-                        )
+                    if connector and hasattr(connector, "_acquired"):
+                        active_connections = len(connector._acquired)
                         if (
                             active_connections == 0
                         ):  # Only recreate if no active connections
