@@ -290,7 +290,7 @@ class Quotes(commands.Cog, name="Quotes"):  # type: ignore[call-arg]  # discord.
 
             try:
                 u_quote = await self.bot.db.fetchrow(
-                    "SELECT quote, row_number, author_id FROM (SELECT quote, author_id, ROW_NUMBER () OVER () as row_number FROM quotes) x WHERE row_number = $1",
+                    "SELECT serial_id, quote, row_number, author_id FROM (SELECT serial_id, quote, author_id, ROW_NUMBER () OVER () as row_number FROM quotes) x WHERE row_number = $1",
                     delete,
                 )
             except Exception as e:
@@ -347,9 +347,11 @@ class Quotes(commands.Cog, name="Quotes"):  # type: ignore[call-arg]  # discord.
             quote_row = u_quote["row_number"]
 
             try:
+                # Delete exactly the row that was looked up and authorised
+                # above; positions can differ between two queries.
                 await self.bot.db.execute(
-                    "DELETE FROM quotes WHERE serial_id in (SELECT serial_id FROM quotes ORDER BY time LIMIT 1 OFFSET $1)",
-                    delete - 1,
+                    "DELETE FROM quotes WHERE serial_id = $1",
+                    u_quote["serial_id"],
                 )
                 logging.info(
                     f"QUOTES DELETE: Successfully deleted quote #{delete} by user {interaction.user.id}"
