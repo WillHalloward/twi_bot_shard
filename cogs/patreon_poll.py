@@ -391,10 +391,9 @@ async def get_poll(bot) -> dict:
                                             stats["errors"] += 1
                                             continue
 
-                                        await bot.db.execute(
-                                            "INSERT INTO poll(api_url, poll_url, id, start_date, expire_date, title, total_votes, "
-                                            "expired, num_options) "
-                                            "VALUES ($1,$2,$3,$4,$5,$6,$7, TRUE, $8)",
+                                        # All or nothing: a poll saved without
+                                        # its options is never fetched again.
+                                        poll_row = (
                                             posts["relationships"]["poll"]["links"][
                                                 "related"
                                             ],
@@ -410,22 +409,33 @@ async def get_poll(bot) -> dict:
                                             ),
                                             num_options,
                                         )
+                                        await bot.db.execute_in_transaction(
+                                            [
+                                                (
+                                                    "INSERT INTO poll(api_url, poll_url, id, start_date, expire_date, title, total_votes, "
+                                                    "expired, num_options) "
+                                                    "VALUES ($1,$2,$3,$4,$5,$6,$7, TRUE, $8)",
+                                                    poll_row,
+                                                ),
+                                                *(
+                                                    (
+                                                        "INSERT INTO poll_option(option_text, poll_id, num_votes, option_id)"
+                                                        "VALUES ($1,$2,$3,$4)",
+                                                        (
+                                                            opt_text,
+                                                            poll_api_id,
+                                                            opt_votes,
+                                                            opt_id,
+                                                        ),
+                                                    )
+                                                    for opt_text, opt_votes, opt_id in extracted_options
+                                                ),
+                                            ]
+                                        )
                                         stats["expired_polls_added"] += 1
-
-                                        for (
-                                            opt_text,
-                                            opt_votes,
-                                            opt_id,
-                                        ) in extracted_options:
-                                            await bot.db.execute(
-                                                "INSERT INTO poll_option(option_text, poll_id, num_votes, option_id)"
-                                                "VALUES ($1,$2,$3,$4)",
-                                                opt_text,
-                                                poll_api_id,
-                                                opt_votes,
-                                                opt_id,
-                                            )
-                                            stats["poll_options_added"] += 1
+                                        stats["poll_options_added"] += len(
+                                            extracted_options
+                                        )
                                     else:
                                         await bot.db.execute(
                                             "INSERT INTO poll(api_url, poll_url, id, start_date, expire_date, title, expired, "
@@ -841,7 +851,9 @@ async def search_poll(bot, query: str) -> discord.Embed:
             logger.info("poll_search_no_results", query=query)
         else:
             # Process each search result
-            for _i, result in enumerate(search_results):
+            # Discord rejects an embed with more than 25 fields.
+            shown_results = search_results[:25]
+            for result in shown_results:
                 try:
                     # Fetch poll details for each result
                     poll_details = await bot.db.fetchrow(
@@ -875,6 +887,11 @@ async def search_poll(bot, query: str) -> discord.Embed:
             # Add summary information
             embed.set_footer(
                 text=f"Found {len(search_results)} matching poll option(s)"
+                + (
+                    f", showing the first {len(shown_results)}"
+                    if len(shown_results) < len(search_results)
+                    else ""
+                )
             )
 
             logger.info(
