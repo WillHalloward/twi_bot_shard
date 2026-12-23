@@ -346,12 +346,12 @@ Fetches poll data from Patreon and updates the database.
 
 ### /findpoll
 
-Searches poll questions for a given query.
+Searches the options of all polls for the given words, newest polls first.
 
 **Usage:** `/findpoll <query>`
 
 **Parameters:**
-- `query` (required): The text to search for in poll questions
+- `query` (required): The words to search for in the poll options
 
 **Permissions:** Everyone
 
