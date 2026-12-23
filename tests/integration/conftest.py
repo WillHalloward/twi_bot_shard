@@ -47,6 +47,7 @@ _TABLES_TO_CLEAN = (
     "mentions",
     "reactions",
     "message_edit",
+    "message_catchup",
     "messages",
     "users",
     "servers",
