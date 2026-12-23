@@ -24,7 +24,7 @@ Commands:
 Database Integration:
 - Uses PostgreSQL with asyncpg for efficient database operations
 - Stores poll metadata, options, and vote counts
-- Supports full-text search with tsvector indexing
+- Supports full-text search of the poll options
 - Handles both active and expired polls
 
 Logging:
@@ -823,8 +823,19 @@ async def search_poll(bot, query: str) -> discord.Embed:
 
         # Execute the full-text search query
         async with TimingContext(logger, "execute_search_query") as timing_ctx:
+            # Search the option text itself, not poll_option.tokens: nothing in
+            # this code fills that column, so newer polls would be missed. The
+            # table is small enough to search without an index.
             search_results = await bot.db.fetch(
-                "SELECT poll_id, option_text FROM poll_option WHERE tokens @@ plainto_tsquery($1)",
+                """
+                SELECT poll.title, poll.index_serial, poll_option.option_text
+                FROM poll_option
+                JOIN poll ON poll.id = poll_option.poll_id
+                WHERE to_tsvector('english', poll_option.option_text)
+                      @@ plainto_tsquery('english', $1)
+                ORDER BY poll.start_date DESC NULLS LAST, poll.id DESC,
+                         poll_option.option_id
+                """,
                 query,
             )
             timing_ctx.add_info(results_count=len(search_results), query=query)
@@ -850,46 +861,24 @@ async def search_poll(bot, query: str) -> discord.Embed:
             embed.color = discord.Color.orange()
             logger.info("poll_search_no_results", query=query)
         else:
-            # Process each search result
-            # Discord rejects an embed with more than 25 fields.
-            shown_results = search_results[:25]
-            for result in shown_results:
-                try:
-                    # Fetch poll details for each result
-                    poll_details = await bot.db.fetchrow(
-                        "SELECT title, index_serial FROM poll WHERE id = $1",
-                        result["poll_id"],
-                    )
-
-                    if poll_details:
-                        embed.add_field(
-                            name=f"📊 {poll_details['title']}",
-                            value=f"**Poll #{poll_details['index_serial']}** - {result['option_text']}",
-                            inline=False,
-                        )
-                    else:
-                        logger.warning(
-                            "poll_details_not_found",
-                            poll_id=result["poll_id"],
-                            query=query,
-                        )
-
-                except Exception as e:
-                    logger.error(
-                        "error_processing_search_result",
-                        poll_id=result["poll_id"],
-                        error=str(e),
-                        error_type=type(e).__name__,
-                        query=query,
-                    )
-                    continue
+            # Discord rejects an embed with more than 25 fields or 6000
+            # characters; the newest polls come first. Leave room for the footer.
+            for result in search_results[:25]:
+                name = f"📊 {result['title']}"[:256]
+                value = (
+                    f"**Poll #{result['index_serial']}** - {result['option_text']}"
+                )[:1024]
+                if len(embed) + len(name) + len(value) > 5900:
+                    break
+                embed.add_field(name=name, value=value, inline=False)
+            shown = len(embed.fields)
 
             # Add summary information
             embed.set_footer(
                 text=f"Found {len(search_results)} matching poll option(s)"
                 + (
-                    f", showing the first {len(shown_results)}"
-                    if len(shown_results) < len(search_results)
+                    f", showing the newest {shown}"
+                    if shown < len(search_results)
                     else ""
                 )
             )
