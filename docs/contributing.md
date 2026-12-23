@@ -212,7 +212,7 @@ When requesting features, please include:
 
 ### Required Tools
 
-- Python 3.12.9
+- Python 3.12 (3.12.9 or newer)
 - uv package manager
 - PostgreSQL database
 - Git for version control
