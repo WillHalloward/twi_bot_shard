@@ -2,11 +2,14 @@ import asyncio
 import contextlib
 import csv
 import io
-import logging
 import mimetypes
 import os
 import re
+import tempfile
 from datetime import UTC, datetime
+from types import SimpleNamespace
+from typing import Any
+from urllib.parse import urlsplit
 
 import AO3
 import discord
@@ -34,7 +37,8 @@ twitter_pattern = (
 )
 instagram_pattern = r"https?://www.instagram.com/p/[^/]+"
 discord_file_pattern = (
-    r"https?://cdn\.discordapp\.com/attachments/\d+/\d+/[^?\s]+(?:\?.*?)?"
+    # The query string holds the signature; Discord refuses links without it.
+    r"https?://cdn\.discordapp\.com/attachments/\d+/\d+/[^?\s]+(?:\?[^\s<>]*)?"
 )
 
 # How long (seconds) the repost UI views stay interactive before their
@@ -999,6 +1003,40 @@ class GalleryCog(BaseCog, name="Gallery & Mementos"):  # type: ignore[call-arg] 
                         },
                     )
 
+    @staticmethod
+    def _load_ao3_work(url: str) -> SimpleNamespace:
+        """Load an AO3 work and read every field the repost needs.
+
+        BLOCKING: run it in a worker thread. AO3 attributes can trigger further
+        requests when read, so none of them may be read on the event loop.
+        """
+        work = AO3.Work(AO3.utils.workid_from_url(url))
+        return SimpleNamespace(
+            title=work.title,
+            summary=work.summary,
+            rating=work.rating,
+            warnings=work.warnings,
+            categories=work.categories,
+            nchapters=work.nchapters,
+            expected_chapters=work.expected_chapters,
+            words=work.words,
+            status=work.status,
+        )
+
+    @staticmethod
+    def _load_tweet(url: str) -> tuple[Any, dict[str, Any] | None]:
+        """Read a tweet with gallery-dl. BLOCKING: run it in a worker thread.
+
+        Returns:
+            The download job and the tweet's metadata, or None if unreadable.
+        """
+        gallery_dl.config.load()
+        job = gallery_dl.job.DownloadJob(url)
+        for x in job.extractor:
+            if x[0] == 2 and x[1] is not None:
+                return job, x[1]
+        return job, None
+
     async def repost_ao3(
         self, interaction: discord.Interaction, message: discord.Message
     ) -> None:
@@ -1011,7 +1049,10 @@ class GalleryCog(BaseCog, name="Gallery & Mementos"):  # type: ignore[call-arg] 
         )
         url = re.search(ao3_pattern, message.content).group(0)  # type: ignore[union-attr]  # match guaranteed by caller
         self.logger.debug(f"Extracted AO3 URL: {url}")
-        work = AO3.Work(AO3.utils.workid_from_url(url))
+        # Loading a work takes several seconds: answer Discord first and keep
+        # the synchronous AO3 library off the event loop.
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        work = await asyncio.to_thread(self._load_ao3_work, url)
         menu = RepostMenu(
             jump_url=message.jump_url,
             mention=message.author.mention,
@@ -1026,12 +1067,10 @@ class GalleryCog(BaseCog, name="Gallery & Mementos"):  # type: ignore[call-arg] 
                         value=str(channel.channel_id),
                     )
                 )
-        await interaction.response.send_message(
-            "I found an AO3 link, please select where to repost it",
-            ephemeral=True,
+        menu.message = await interaction.edit_original_response(
+            content="I found an AO3 link, please select where to repost it",
             view=menu,
         )
-        menu.message = await interaction.original_response()
         if not await menu.wait() and menu.channel_select.values:
             await interaction.delete_original_response()
             embed = discord.Embed(
@@ -1072,13 +1111,10 @@ class GalleryCog(BaseCog, name="Gallery & Mementos"):  # type: ignore[call-arg] 
         self, interaction: discord.Interaction, message: discord.Message
     ) -> None:
         url = re.search(twitter_pattern, message.content).group(0)  # type: ignore[union-attr]  # match guaranteed by caller
-        gallery_dl.config.load()
-        tweet = gallery_dl.job.DownloadJob(url)
-        tweet_content = None
-        for x in tweet.extractor:
-            if x[0] == 2 and x[1] is not None:
-                tweet_content = x[1]
-                break
+        # gallery-dl is synchronous: answer Discord first and keep it off the
+        # event loop.
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        tweet, tweet_content = await asyncio.to_thread(self._load_tweet, url)
         if tweet_content is not None:
             content = tweet_content["content"]
             tweet_id = tweet_content["tweet_id"]
@@ -1097,13 +1133,11 @@ class GalleryCog(BaseCog, name="Gallery & Mementos"):  # type: ignore[call-arg] 
                             value=str(channel.channel_id),
                         )
                     )
-            await interaction.response.send_message(
-                "I found an Tweet, please select where to repost it",
-                ephemeral=True,
+            menu.message = await interaction.edit_original_response(
+                content="I found an Tweet, please select where to repost it",
                 view=menu,
             )
-            menu.message = await interaction.original_response()
-            tweet.run()
+            await asyncio.to_thread(tweet.run)
             if not await menu.wait() and menu.channel_select.values:
                 embed_list = []
                 files_list = []
@@ -1158,15 +1192,17 @@ class GalleryCog(BaseCog, name="Gallery & Mementos"):  # type: ignore[call-arg] 
                 elif files_list and not embed_list:
                     await repost_channel.send(files=files_list, embed=embed)
                 else:
-                    await interaction.response.send_message(
+                    await interaction.followup.send(
                         "I could not find any images to repost", ephemeral=True
                     )
-                for file in os.listdir("temp_files"):
-                    os.remove(f"temp_files/{file}")
+                # Another repost may be using this folder: only remove our files.
+                for name in os.listdir("temp_files"):
+                    if name.startswith(str(tweet_id)):
+                        os.remove(f"temp_files/{name}")
             else:
                 await interaction.delete_original_response()
         else:
-            await interaction.response.send_message(
+            await interaction.followup.send(
                 "I could not read that twitter url", ephemeral=True
             )
 
@@ -1228,9 +1264,7 @@ class GalleryCog(BaseCog, name="Gallery & Mementos"):  # type: ignore[call-arg] 
     async def repost_discord_file(
         self, interaction: discord.Interaction, message: discord.Message
     ) -> None:
-        boost_level = interaction.guild.premium_tier
-        # 50 MB for boost level 2+, otherwise 8 MB
-        max_file_size = 50 * 1024 * 1024 if boost_level >= 2 else 8 * 1024 * 1024
+        max_file_size = interaction.guild.filesize_limit
         menu = RepostMenu(
             jump_url=message.jump_url,
             mention=message.author.mention,
@@ -1248,99 +1282,79 @@ class GalleryCog(BaseCog, name="Gallery & Mementos"):  # type: ignore[call-arg] 
             ephemeral=True,
             view=menu,
         )
-        os.makedirs(f"{interaction.guild_id}_temp_files", exist_ok=True)
         urls = re.findall(discord_file_pattern, message.content)
 
-        # Use the bot's HTTP client for connection pooling
-        for counter, url in enumerate(urls, start=1):
-            # Download the file using the HTTP client
-            filename = f"{message.id}_{counter}.{url.split('.')[-1]}"
-            file_path = f"{interaction.guild_id}_temp_files/{filename}"
+        # Each repost gets its own folder, so two at once cannot mix or delete
+        # each other's files, and it is removed whatever happens.
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:
+            for counter, url in enumerate(urls, start=1):
+                extension = os.path.splitext(urlsplit(url).path)[1]
+                success = await self.bot.http_client.download_file(
+                    url, os.path.join(folder, f"{message.id}_{counter}{extension}")
+                )
+                if not success:
+                    self.logger.error(f"Failed to download file {counter}")
 
-            success = await self.bot.http_client.download_file(url, file_path)
-            if not success:
-                logging.error(f"Failed to download {url}")
-                continue
-
-        menu.message = await interaction.original_response()
-        if not await menu.wait() and menu.channel_select.values:
+            menu.message = await interaction.original_response()
+            timed_out = await menu.wait()
             await interaction.delete_original_response()
-            counter = 1
-            embed_list = []
-            files_list = []
-            current_size = 0
+            if timed_out or not menu.channel_select.values:
+                return
+
+            names = sorted(os.listdir(folder))
+            if not names:
+                await interaction.followup.send(
+                    "I could not find any images to repost", ephemeral=True
+                )
+                return
+
             repost_channel = interaction.guild.get_channel(
                 int(menu.channel_select.values[0])
             )
             creator_links = await self.creator_link_repo.get_by_user_id(
                 message.author.id
             )
-            for image in sorted(os.listdir(f"{interaction.guild_id}_temp_files")):
-                file = discord.File(f"{interaction.guild_id}_temp_files/{image}")
+            embeds: list[discord.Embed] = []
+            files: list[discord.File] = []
+            batch_size = 0
+            last_embed = discord.Embed()
+            for name in names:
+                path = os.path.join(folder, name)
+                size = os.path.getsize(path)
+                # Discord allows 10 files per message, within the size limit.
+                # An embed must travel with the image it shows.
+                if files and (
+                    batch_size + size > max_file_size
+                    or len(files) == 10
+                    or len(embeds) == 4
+                ):
+                    await repost_channel.send(
+                        embeds=embeds or [last_embed], files=files
+                    )
+                    embeds, files, batch_size = [], [], 0
+
                 embed = discord.Embed(
                     title=menu.title_item,
                     description=f"{menu.description_item}",
                     url=url,
                 )
-                if creator_links:
-                    for link in creator_links:
-                        if repost_channel.is_nsfw() or not link.nsfw:
-                            embed.add_field(
-                                name=f"{link.title} {' - **NSFW**' if link.nsfw else ''}",
-                                value=link.link,
-                                inline=False,
-                            )
-                embed.set_thumbnail(url=message.author.display_avatar.url)
-                # Check if file is an image using mimetypes
-                mime_type, _ = mimetypes.guess_type(
-                    f"{interaction.guild_id}_temp_files/{image}"
-                )
-                if mime_type and mime_type.startswith("image/"):
-                    embed.set_image(url=f"attachment://{image}")
-                    embed_list.append(embed)
-                    counter += 1
-                    if counter == 5:
-                        try:
-                            await repost_channel.send(embeds=embed_list)
-                        except (
-                            discord.HTTPException,
-                            discord.Forbidden,
-                            ValueError,
-                        ) as e:
-                            await interaction.response.send_message(
-                                f"Error: {str(e)}", ephemeral=True
-                            )
-                            raise
-                        embed_list.clear()
-                        counter = 1
-                files_list.append(file)
-                current_size += os.path.getsize(
-                    f"{interaction.guild_id}_temp_files/{image}"
-                )
-                if current_size >= max_file_size:
-                    try:
-                        await repost_channel.send(files=files_list, embed=embed)
-                    except (discord.HTTPException, discord.Forbidden, ValueError) as e:
-                        await interaction.response.send_message(
-                            f"Error: {str(e)}", ephemeral=True
+                for link in creator_links or []:
+                    if repost_channel.is_nsfw() or not link.nsfw:
+                        embed.add_field(
+                            name=f"{link.title} {' - **NSFW**' if link.nsfw else ''}",
+                            value=link.link,
+                            inline=False,
                         )
-                        raise
-                    files_list.clear()
-                    current_size = 0
-            if embed_list and files_list:
-                await repost_channel.send(embeds=embed_list, files=files_list)
-            elif embed_list and not files_list:
-                await repost_channel.send(embeds=embed_list)
-            elif files_list and not embed_list:
-                await repost_channel.send(files=files_list, embed=embed)
-            else:
-                await interaction.response.send_message(
-                    "I could not find any images to repost", ephemeral=True
-                )
-            for file in os.listdir(f"{interaction.guild_id}_temp_files"):
-                os.remove(f"{interaction.guild_id}_temp_files/{file}")
-        else:
-            await interaction.delete_original_response()
+                embed.set_thumbnail(url=message.author.display_avatar.url)
+                mime_type, _ = mimetypes.guess_type(name)
+                if mime_type and mime_type.startswith("image/"):
+                    embed.set_image(url=f"attachment://{name}")
+                    embeds.append(embed)
+                last_embed = embed
+                files.append(discord.File(path))
+                batch_size += size
+
+            await repost_channel.send(embeds=embeds or [last_embed], files=files)
 
     @gallery_admin.command(
         name="set_repost", description="Add or remove a channel from repost channels"
