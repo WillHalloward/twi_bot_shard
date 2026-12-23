@@ -784,6 +784,10 @@ class Cognita(commands.Bot):
             This method sets 'start_time' and 'id' in interaction.extras, which are used
             by on_app_command_completion to update the command history record.
         """
+        # Autocomplete fires on every keystroke; it is not a command being run.
+        if interaction.type is discord.InteractionType.autocomplete:
+            return
+
         user_id = interaction.user.id  # get id of the user who performed the command
         guild_id = (
             interaction.guild.id if interaction.guild else None
@@ -793,7 +797,10 @@ class Cognita(commands.Bot):
         else:
             command_name = None
         # check if the channel is a thread or channel:
-        if interaction.channel.type == discord.ChannelType.text:
+        if (
+            interaction.channel is not None
+            and interaction.channel.type == discord.ChannelType.text
+        ):
             channel_id = interaction.channel.id  # get the id of the channel
         else:
             channel_id = None
