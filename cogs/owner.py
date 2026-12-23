@@ -941,15 +941,6 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
                     f"OWNER SYNC: Local sync completed successfully for guild {interaction.guild.id} - {len(synced_commands)} commands synced"
                 )
 
-        except discord.HTTPException as e:
-            error_msg = (
-                f"❌ **Discord API Error**\nStatus: {e.status}\nMessage: {e.text}"
-            )
-            logging.error(
-                f"OWNER SYNC ERROR: Discord HTTP error during {'global' if all_guilds else 'local'} sync: {e}"
-            )
-            raise ExternalServiceError(message=error_msg) from e
-
         except discord.Forbidden as e:
             error_msg = "❌ **Permission Error**\nBot lacks permission to sync commands"
             logging.error(
@@ -961,6 +952,15 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
             error_msg = "❌ **Guild Not Found**\nThe specified guild could not be found"
             logging.error(f"OWNER SYNC ERROR: Guild not found during local sync: {e}")
             raise ValidationError(message=error_msg) from e
+
+        except discord.HTTPException as e:
+            error_msg = (
+                f"❌ **Discord API Error**\nStatus: {e.status}\nMessage: {e.text}"
+            )
+            logging.error(
+                f"OWNER SYNC ERROR: Discord HTTP error during {'global' if all_guilds else 'local'} sync: {e}"
+            )
+            raise ExternalServiceError(message=error_msg) from e
 
         except Exception as e:
             error_msg = f"❌ **Sync Failed**\nUnexpected error: {str(e)}"
