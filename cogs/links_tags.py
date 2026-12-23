@@ -363,6 +363,7 @@ class LinkTags(commands.Cog, name="Links"):  # type: ignore[call-arg]  # discord
         Raises:
             ValidationError: If the title is invalid
             ResourceNotFoundError: If no link with this title exists
+            PermissionError: If user doesn't have permission to delete this link
             DatabaseError: If database operation fails
         """
         # Validate title
@@ -385,6 +386,15 @@ class LinkTags(commands.Cog, name="Links"):  # type: ignore[call-arg]  # discord
                     message=f"I could not find a link with the title **{title}**. Use `/link list` to see all available links.",
                 )
 
+            # Check permissions
+            if (
+                existing_link.id_user_who_added != interaction.user.id
+                and not interaction.user.guild_permissions.administrator
+            ):
+                raise PermissionError(
+                    message=f"You can only delete links you added yourself. This link was added by {existing_link.user_who_added}."
+                )
+
             # Delete the link
             if not await self.link_repo.delete_by_title(title):
                 raise DatabaseError(f"Failed to delete link '{title}'")
@@ -396,8 +406,8 @@ class LinkTags(commands.Cog, name="Links"):  # type: ignore[call-arg]  # discord
                 f"✅ Successfully deleted link **{existing_link.title}** (added by {existing_link.user_who_added})."
             )
 
-        except ResourceNotFoundError:
-            # Re-raise ResourceNotFoundError as-is
+        except (ResourceNotFoundError, PermissionError):
+            # Re-raise these exceptions as-is
             raise
         except Exception as e:
             raise DatabaseError("Unexpected error while deleting link") from e

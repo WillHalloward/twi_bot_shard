@@ -705,7 +705,7 @@ class InteractiveHelp(commands.Cog):
                     "name": "link delete",
                     "syntax": "/link delete [title]",
                     "short_description": "Delete a link",
-                    "description": "Deletes a link with the given name.",
+                    "description": "Deletes a link with the given name (your own links, or any as an admin).",
                     "examples": ["/link delete faq"],
                 },
                 {

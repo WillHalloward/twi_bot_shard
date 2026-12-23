@@ -118,7 +118,7 @@ Deletes a link with the given name.
 **Parameters:**
 - `title` (required): The title of the link to delete (supports autocomplete)
 
-**Permissions:** Mod
+**Permissions:** The member who added the link, or an administrator
 
 **Example:** `/link delete discord`
 
