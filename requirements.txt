@@ -97,8 +97,6 @@ multidict==7.3.0
     #   yarl
 openai==2.41.0
     # via twi-bot-shard
-pillow==13.0.0
-    # via twi-bot-shard
 propcache==0.5.2
     # via
     #   aiohttp
