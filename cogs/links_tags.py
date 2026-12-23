@@ -386,7 +386,8 @@ class LinkTags(commands.Cog, name="Links"):  # type: ignore[call-arg]  # discord
                 )
 
             # Delete the link
-            await self.link_repo.delete_by_title(title)
+            if not await self.link_repo.delete_by_title(title):
+                raise DatabaseError(f"Failed to delete link '{title}'")
 
             # Refresh cache
             await self._refresh_cache()
@@ -466,7 +467,8 @@ class LinkTags(commands.Cog, name="Links"):  # type: ignore[call-arg]  # discord
                 )
 
             # Update the link
-            await self.link_repo.update(title=title, content=content)
+            if not await self.link_repo.update(title=title, content=content):
+                raise DatabaseError(f"Failed to update link '{title}'")
 
             # Refresh cache
             await self._refresh_cache()

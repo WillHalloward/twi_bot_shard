@@ -201,7 +201,8 @@ class CreatorLinks(commands.Cog, name="Creator"):  # type: ignore[call-arg]  # s
                 )
 
             # Delete the link
-            await self.creator_link_repo.delete(interaction.user.id, title)
+            if not await self.creator_link_repo.delete(interaction.user.id, title):
+                raise DatabaseError(f"Failed to delete creator link '{title}'")
 
             await interaction.response.send_message(
                 f"✅ Successfully removed link **{existing_link.title}** from your creator links."
@@ -276,7 +277,7 @@ class CreatorLinks(commands.Cog, name="Creator"):  # type: ignore[call-arg]  # s
                 )
 
             # Update the link
-            await self.creator_link_repo.update(
+            updated = await self.creator_link_repo.update(
                 user_id=interaction.user.id,
                 title=title,
                 link=validated_link,
@@ -284,6 +285,8 @@ class CreatorLinks(commands.Cog, name="Creator"):  # type: ignore[call-arg]  # s
                 weight=weight,
                 feature=feature,
             )
+            if not updated:
+                raise DatabaseError(f"Failed to update creator link '{title}'")
 
             await interaction.response.send_message(
                 f"✅ Successfully updated link **{existing_link.title}** in your creator links."
