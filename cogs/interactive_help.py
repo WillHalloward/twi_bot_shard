@@ -385,7 +385,7 @@ class InteractiveHelp(commands.Cog):
                     "short_description": "Set the server's admin role",
                     "description": "Sets the admin role for this server. Members with this role are treated as bot admins.",
                     "examples": ["/set_admin_role @Admin"],
-                    "permissions": "Manage Messages",
+                    "permissions": "Administrator",
                 },
                 {
                     "name": "get_admin_role",
