@@ -312,7 +312,7 @@ class Database:
             self.cache.invalidate_by_table(table_name)
             self.logger.debug(f"Invalidated cache for table: {table_name}")
 
-    @cached_query(ttl=300)  # Cache results for 5 minutes by default
+    @cached_query(ttl=300)  # Only when the caller passes use_cache=True
     async def fetch(  # type: ignore[return]  # falls through to implicit None on retry exhaustion
         self,
         query: str,
@@ -321,7 +321,7 @@ class Database:
         retries: int = 3,
         retry_delay: float = 0.5,
         monitor: bool = True,
-        use_cache: bool = True,  # Whether to use cache for this query
+        use_cache: bool = False,  # Opt in to a result up to 5 minutes old
     ) -> Sequence[Record]:
         """Execute a query and return all results.
 
@@ -332,7 +332,7 @@ class Database:
             retries: Number of retries for transient errors.
             retry_delay: Delay between retries in seconds.
             monitor: Whether to monitor query execution time.
-            use_cache: Whether to use cache for this query.
+            use_cache: Whether a cached result (up to 5 minutes old) is acceptable.
 
         Returns:
             A list of records from the query.
@@ -376,7 +376,7 @@ class Database:
                 self.logger.error(f"Database error: {e}")
                 raise DatabaseError(f"Failed to execute query: {e}") from e
 
-    @cached_query(ttl=300)  # Cache results for 5 minutes by default
+    @cached_query(ttl=300)  # Only when the caller passes use_cache=True
     async def fetchrow(  # type: ignore[return]  # falls through to implicit None on retry exhaustion
         self,
         query: str,
@@ -385,7 +385,7 @@ class Database:
         retries: int = 3,
         retry_delay: float = 0.5,
         monitor: bool = True,
-        use_cache: bool = True,  # Whether to use cache for this query
+        use_cache: bool = False,  # Opt in to a result up to 5 minutes old
     ) -> Record | None:
         """Execute a query and return the first row.
 
@@ -396,7 +396,7 @@ class Database:
             retries: Number of retries for transient errors.
             retry_delay: Delay between retries in seconds.
             monitor: Whether to monitor query execution time.
-            use_cache: Whether to use cache for this query.
+            use_cache: Whether a cached result (up to 5 minutes old) is acceptable.
 
         Returns:
             The first record from the query, or None if no records.
@@ -440,7 +440,7 @@ class Database:
                 self.logger.error(f"Database error: {e}")
                 raise DatabaseError(f"Failed to execute query: {e}") from e
 
-    @cached_query(ttl=300)  # Cache results for 5 minutes by default
+    @cached_query(ttl=300)  # Only when the caller passes use_cache=True
     async def fetchval(
         self,
         query: str,
@@ -450,7 +450,7 @@ class Database:
         retries: int = 3,
         retry_delay: float = 0.5,
         monitor: bool = True,
-        use_cache: bool = True,  # Whether to use cache for this query
+        use_cache: bool = False,  # Opt in to a result up to 5 minutes old
     ) -> Any:
         """Execute a query and return a single value.
 
@@ -462,7 +462,7 @@ class Database:
             retries: Number of retries for transient errors.
             retry_delay: Delay between retries in seconds.
             monitor: Whether to monitor query execution time.
-            use_cache: Whether to use cache for this query.
+            use_cache: Whether a cached result (up to 5 minutes old) is acceptable.
 
         Returns:
             The value from the specified column of the first row.

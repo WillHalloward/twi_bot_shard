@@ -336,15 +336,10 @@ def cached_query(
             query = args[1]  # Assuming first arg is self, second is query
             query_args = args[2:]  # Remaining positional args
 
-            # Check if caching is disabled for this call
-            if kwargs.get("use_cache", True) is False:
-                if "use_cache" in kwargs:
-                    del kwargs["use_cache"]
+            # Caching is opt-in: most callers read rows that were just written
+            # (or use INSERT ... RETURNING), where a stale result is a bug.
+            if not kwargs.pop("use_cache", False):
                 return await func(*args, **kwargs)
-
-            # Remove cache-specific kwargs
-            if "use_cache" in kwargs:
-                del kwargs["use_cache"]
 
             # Check cache
             cached_result = cache_instance.get(query, query_args)
