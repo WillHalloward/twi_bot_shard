@@ -46,6 +46,7 @@ _TABLES_TO_CLEAN = (
     "attachments",
     "mentions",
     "reactions",
+    "message_edit",
     "messages",
     "users",
     "servers",

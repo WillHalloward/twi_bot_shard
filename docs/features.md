@@ -118,7 +118,7 @@ Deletes a link with the given name.
 **Parameters:**
 - `title` (required): The title of the link to delete (supports autocomplete)
 
-**Permissions:** Mod
+**Permissions:** The member who added the link, or an administrator
 
 **Example:** `/link delete discord`
 
@@ -784,7 +784,7 @@ Sets the admin role for the server. Users with this role will have elevated perm
 **Parameters:**
 - `role` (required): The role to set as the admin role
 
-**Permissions:** Manage Messages
+**Permissions:** Administrator by default; a server can change this under Server Settings > Integrations
 
 **Example:** `/set_admin_role @Moderator`
 

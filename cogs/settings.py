@@ -20,7 +20,7 @@ class SettingsCog(commands.Cog, name="Settings"):  # type: ignore[call-arg]  # s
     @app_commands.command(
         name="set_admin_role", description="Set the admin role for this server"
     )
-    @app_commands.default_permissions(manage_messages=True)
+    @app_commands.default_permissions(administrator=True)
     @handle_interaction_errors
     async def set_admin_role(
         self, interaction: discord.Interaction, role: discord.Role

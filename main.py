@@ -137,6 +137,9 @@ class Cognita(commands.Bot):
             http_client: HTTP client with connection pooling
             **kwargs: Arbitrary keyword arguments to pass to the parent class
         """
+        # Saved links, quotes and similar user text are sent back to channels;
+        # none of it may ping a whole server. Role and user pings still work.
+        kwargs.setdefault("allowed_mentions", discord.AllowedMentions(everyone=False))
         super().__init__(*args, **kwargs)
         self.initial_extensions: Sequence[str] = initial_extensions
 
@@ -781,6 +784,10 @@ class Cognita(commands.Bot):
             This method sets 'start_time' and 'id' in interaction.extras, which are used
             by on_app_command_completion to update the command history record.
         """
+        # Autocomplete fires on every keystroke; it is not a command being run.
+        if interaction.type is discord.InteractionType.autocomplete:
+            return
+
         user_id = interaction.user.id  # get id of the user who performed the command
         guild_id = (
             interaction.guild.id if interaction.guild else None
@@ -790,7 +797,10 @@ class Cognita(commands.Bot):
         else:
             command_name = None
         # check if the channel is a thread or channel:
-        if interaction.channel.type == discord.ChannelType.text:
+        if (
+            interaction.channel is not None
+            and interaction.channel.type == discord.ChannelType.text
+        ):
             channel_id = interaction.channel.id  # get the id of the channel
         else:
             channel_id = None
@@ -889,7 +899,11 @@ class Cognita(commands.Bot):
         """
         await self.wait_until_ready()
         while not self.is_closed():
-            await self.change_presence(activity=discord.Game(next(status)))
+            try:
+                await self.change_presence(activity=discord.Game(next(status)))
+            except Exception as e:
+                # Typically a reconnect in progress; the next round tries again.
+                self.logger.warning(f"Could not update status: {e}")
             await asyncio.sleep(10)
 
     async def periodic_cleanup(self) -> None:
@@ -910,12 +924,11 @@ class Cognita(commands.Bot):
                 # Only recreate the shared session if it's been idle
                 # The webhook operations now use fresh sessions, so this won't cause conflicts
                 if hasattr(self.http_client, "_session") and self.http_client._session:
-                    # Check if the session has any active connections
+                    # Check if the session has requests in flight. _acquired
+                    # holds connections in use; _conns only holds idle ones.
                     connector = self.http_client._session.connector
-                    if connector and hasattr(connector, "_conns"):
-                        active_connections = sum(
-                            len(conns) for conns in connector._conns.values()
-                        )
+                    if connector and hasattr(connector, "_acquired"):
+                        active_connections = len(connector._acquired)
                         if (
                             active_connections == 0
                         ):  # Only recreate if no active connections

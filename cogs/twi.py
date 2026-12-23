@@ -30,8 +30,12 @@ from utils.permissions import (
     app_is_bot_channel,
 )
 
+WIKI_API_URL = "https://thewanderinginn.fandom.com/api.php"
 
-async def fetch_wiki(session: aiohttp.ClientSession, url: str) -> str:
+
+async def fetch_wiki(
+    session: aiohttp.ClientSession, url: str, params: dict[str, str] | None = None
+) -> str:
     """GET a TWI fandom wiki API URL and return the body text.
 
     Deliberately sends no cookies/headers and no proxy. This used to reuse
@@ -42,11 +46,12 @@ async def fetch_wiki(session: aiohttp.ClientSession, url: str) -> str:
     Args:
         session: The shared aiohttp session.
         url: The wiki API URL.
+        params: Query parameters; aiohttp escapes them, so user text is safe here.
 
     Returns:
         The response body text.
     """
-    async with session.get(url) as response:
+    async with session.get(url, params=params) as response:
         return await response.text()
 
 
@@ -364,8 +369,18 @@ class TwiCog(commands.Cog, name="The Wandering Inn"):  # type: ignore[call-arg]
 
             # Search for articles
             try:
-                search_url = f"https://thewanderinginn.fandom.com/api.php?action=query&generator=search&gsrsearch={query}&format=json&prop=info|images&inprop=url"
-                html = await fetch_wiki(session, search_url)
+                html = await fetch_wiki(
+                    session,
+                    WIKI_API_URL,
+                    params={
+                        "action": "query",
+                        "generator": "search",
+                        "gsrsearch": query,
+                        "format": "json",
+                        "prop": "info|images",
+                        "inprop": "url",
+                    },
+                )
 
                 if not html:
                     raise ExternalServiceError(
@@ -455,9 +470,17 @@ class TwiCog(commands.Cog, name="The Wandering Inn"):  # type: ignore[call-arg]
                     and sorted_json_data[0]["images"]
                 ):
                     image_title = sorted_json_data[0]["images"][0]["title"]
-                    image_url = f"https://thewanderinginn.fandom.com/api.php?action=query&format=json&titles={image_title}&prop=imageinfo&iiprop=url"
-
-                    image_json = await fetch_wiki(session, image_url)
+                    image_json = await fetch_wiki(
+                        session,
+                        WIKI_API_URL,
+                        params={
+                            "action": "query",
+                            "format": "json",
+                            "titles": image_title,
+                            "prop": "imageinfo",
+                            "iiprop": "url",
+                        },
+                    )
                     if image_json:
                         image_data = json.loads(image_json)
                         image_pages = image_data.get("query", {}).get("pages", {})

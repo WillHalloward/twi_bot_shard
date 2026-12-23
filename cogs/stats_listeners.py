@@ -777,7 +777,7 @@ class StatsListenersMixin(StatsMixinBase):
         except Exception as e:
             logger.exception(
                 "message_edited_error",
-                message_data=str(payload.data)[:200],
+                message_id=payload.message_id,
                 error=str(e),
             )
 

@@ -33,9 +33,6 @@ class ReportModal(discord.ui.Modal):
         """Handle modal submission."""
         try:
             self.report_view.additional_info_text = self.additional_info.value or ""
-            self.logger.info(
-                f"Additional info collected for report by user {interaction.user.id}"
-            )
             await interaction.response.send_message(
                 "✅ Additional information saved.", ephemeral=True
             )
@@ -127,9 +124,6 @@ class ReportView(discord.ui.View):
         """Handle reason selection."""
         try:
             self.selected_reason = interaction.data["values"][0]
-            self.logger.info(
-                f"User {interaction.user.id} selected reason: {self.selected_reason}"
-            )
             await interaction.response.send_message(
                 f"✅ Reason selected: **{self.selected_reason.replace('_', ' ').title()}**",
                 ephemeral=True,
@@ -145,9 +139,6 @@ class ReportView(discord.ui.View):
         try:
             self.is_anonymous = interaction.data["values"][0] == "yes"
             anonymous_text = "anonymous" if self.is_anonymous else "with your identity"
-            self.logger.info(
-                f"User {interaction.user.id} chose to report {anonymous_text}"
-            )
             await interaction.response.send_message(
                 f"✅ Report will be submitted **{anonymous_text}**", ephemeral=True
             )
@@ -162,9 +153,6 @@ class ReportView(discord.ui.View):
         try:
             modal = ReportModal(self)
             await interaction.response.send_modal(modal)
-            self.logger.info(
-                f"Additional info modal opened for user {interaction.user.id}"
-            )
         except Exception as e:
             self.logger.error(f"Error opening additional info modal: {e}")
             await interaction.response.send_message(
@@ -213,14 +201,11 @@ class ReportView(discord.ui.View):
             if not result:
                 raise DatabaseError("Failed to create report")
 
-            # Log the report submission
+            # Never log who reported or what they wrote: the reporter may have
+            # asked to stay anonymous. The reports table holds the details.
             self.logger.info(
-                f"Report submitted by user {interaction.user.id} for message {self.message.id} "
-                f"with reason {self.selected_reason}. Anonymous: {self.is_anonymous}. "
-                f"Additional info: {self.additional_info_text}. "
-                f"Reported user: {self.message.author.id}. "
-                f"Guild: {interaction.guild.id if interaction.guild else None}. "
-                f"Channel: {self.message.channel.id}"
+                f"Report submitted for message {self.message.id} "
+                f"with reason {self.selected_reason}"
             )
 
             await interaction.response.send_message(
@@ -326,10 +311,6 @@ class ReportCog(commands.Cog, name="report"):  # type: ignore[call-arg]  # stub
             await interaction.response.send_message(
                 embed=embed, view=view, ephemeral=True
             )
-            self.logger.info(
-                f"Report interface opened by user {interaction.user.id} for message {message.id}"
-            )
-
         except Exception as e:
             self.logger.error(f"Error creating report interface: {e}")
             raise DatabaseError("Failed to create report interface") from e

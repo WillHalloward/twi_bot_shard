@@ -242,6 +242,10 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
         if not re.match(r"^[a-zA-Z0-9_.]+$", cog):
             raise ValidationError(message="Cog name contains invalid characters")
 
+        # Loading an extension imports it, so only accept the bot's own cogs.
+        if cog not in COGS:
+            raise ValidationError(message=f"Unknown cog: {cog}")
+
         # Check if cog is already loaded
         if cog in self.bot.extensions:
             await interaction.followup.send(
@@ -773,6 +777,9 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
             f"OWNER COMMAND: User {interaction.user.id} executing: {full_command}"
         )
 
+        # Commands may run for 30 seconds; Discord drops the interaction after 3.
+        await interaction.response.defer()
+
         try:
             # Execute the command with timeout and security restrictions.
             # asyncio's subprocess support runs the child process without
@@ -824,7 +831,7 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
             if len(final_output) > 1900:
                 final_output = final_output[:1900] + "\n... (message truncated)"
 
-            await interaction.response.send_message(final_output)
+            await interaction.followup.send(final_output)
 
             # Log successful execution
             logging.info(
@@ -934,15 +941,6 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
                     f"OWNER SYNC: Local sync completed successfully for guild {interaction.guild.id} - {len(synced_commands)} commands synced"
                 )
 
-        except discord.HTTPException as e:
-            error_msg = (
-                f"❌ **Discord API Error**\nStatus: {e.status}\nMessage: {e.text}"
-            )
-            logging.error(
-                f"OWNER SYNC ERROR: Discord HTTP error during {'global' if all_guilds else 'local'} sync: {e}"
-            )
-            raise ExternalServiceError(message=error_msg) from e
-
         except discord.Forbidden as e:
             error_msg = "❌ **Permission Error**\nBot lacks permission to sync commands"
             logging.error(
@@ -954,6 +952,15 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
             error_msg = "❌ **Guild Not Found**\nThe specified guild could not be found"
             logging.error(f"OWNER SYNC ERROR: Guild not found during local sync: {e}")
             raise ValidationError(message=error_msg) from e
+
+        except discord.HTTPException as e:
+            error_msg = (
+                f"❌ **Discord API Error**\nStatus: {e.status}\nMessage: {e.text}"
+            )
+            logging.error(
+                f"OWNER SYNC ERROR: Discord HTTP error during {'global' if all_guilds else 'local'} sync: {e}"
+            )
+            raise ExternalServiceError(message=error_msg) from e
 
         except Exception as e:
             error_msg = f"❌ **Sync Failed**\nUnexpected error: {str(e)}"
@@ -1313,8 +1320,14 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
 
         try:
             # Execute the query with appropriate method
-            if first_word in READ_ONLY_OPERATIONS:
-                results = await self.bot.db.fetch(query)
+            if first_word in READ_ONLY_OPERATIONS or not allow_modifications:
+                # The checks above only look at the text (EXPLAIN ANALYZE
+                # DELETE, SELECT INTO, MERGE, ... get past them), so without
+                # allow_modifications the database itself refuses writes.
+                if allow_modifications:
+                    results = await self.bot.db.fetch(query)
+                else:
+                    results = await self.bot.db.fetch_read_only(query)
 
                 if not results:
                     completion_msg = (
@@ -1605,7 +1618,7 @@ class OwnerCog(commands.Cog, name="Owner"):  # type: ignore[call-arg]  # stub
             )
 
             try:
-                results = await self.bot.db.fetch(sql_query)
+                results = await self.bot.db.fetch_read_only(sql_query)
                 logging.info(
                     f"OWNER ASK_DB: Query executed successfully, returned {len(results) if results else 0} rows"
                 )

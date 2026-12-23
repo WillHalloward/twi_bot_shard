@@ -89,8 +89,8 @@ async def test_wiki_command() -> bool:
     )
 
     # Test with results
-    async def mock_fetch_func(session: Any, url: str) -> str:
-        if "generator=search" in url:
+    async def mock_fetch_func(session: Any, url: str, params: Any = None) -> str:
+        if params and params.get("generator") == "search":
             return wiki_search_response
         else:
             return wiki_image_response

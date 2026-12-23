@@ -11,6 +11,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from models.tables.gallery_migration import GalleryMigration
 
 
+def _naive_utc(value: datetime | None = None) -> datetime:
+    """Return ``value`` (default: now) as naive UTC, which the columns require."""
+    value = value or datetime.now(UTC)
+    if value.tzinfo is not None:
+        value = value.astimezone(UTC).replace(tzinfo=None)
+    return value
+
+
 class GalleryMigrationRepository:
     """Repository for managing gallery migration data."""
 
@@ -80,13 +88,13 @@ class GalleryMigrationRepository:
                     author_id=author_id,
                     author_name=author_name,
                     is_bot=is_bot,
-                    created_at=created_at or datetime.now(UTC),
+                    created_at=_naive_utc(created_at),
                     target_forum=target_forum,
                     content_type=content_type,
                     has_attachments=has_attachments,
                     attachment_count=attachment_count,
                     needs_manual_review=needs_manual_review,
-                    extracted_at=datetime.now(UTC),
+                    extracted_at=_naive_utc(),
                 )
 
                 session.add(migration_entry)
@@ -169,9 +177,7 @@ class GalleryMigrationRepository:
                 await session.execute(
                     update(GalleryMigration)
                     .where(GalleryMigration.message_id == message_id)
-                    .values(
-                        migrated=migrated, migrated_at=migrated_at or datetime.now(UTC)
-                    )
+                    .values(migrated=migrated, migrated_at=_naive_utc(migrated_at))
                 )
                 await session.commit()
                 return True
@@ -198,7 +204,7 @@ class GalleryMigrationRepository:
                     .values(
                         reviewed=reviewed,
                         reviewed_by=reviewed_by,
-                        reviewed_at=reviewed_at or datetime.now(UTC),
+                        reviewed_at=_naive_utc(reviewed_at),
                     )
                 )
                 await session.commit()

@@ -385,7 +385,7 @@ class InteractiveHelp(commands.Cog):
                     "short_description": "Set the server's admin role",
                     "description": "Sets the admin role for this server. Members with this role are treated as bot admins.",
                     "examples": ["/set_admin_role @Admin"],
-                    "permissions": "Manage Messages",
+                    "permissions": "Administrator",
                 },
                 {
                     "name": "get_admin_role",
@@ -705,7 +705,7 @@ class InteractiveHelp(commands.Cog):
                     "name": "link delete",
                     "syntax": "/link delete [title]",
                     "short_description": "Delete a link",
-                    "description": "Deletes a link with the given name.",
+                    "description": "Deletes a link with the given name (your own links, or any as an admin).",
                     "examples": ["/link delete faq"],
                 },
                 {

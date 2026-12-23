@@ -56,10 +56,10 @@ class TestOwnerCogLoad:
             type(bot), "extensions", new_callable=PropertyMock, return_value={}
         ):
             # Call the command using callback pattern for grouped commands
-            await cog.load_cog.callback(cog, interaction, cog="cogs.test")
+            await cog.load_cog.callback(cog, interaction, cog="cogs.info")
 
             # Verify load_extension was called
-            bot.load_extension.assert_called_once_with("cogs.test")
+            bot.load_extension.assert_called_once_with("cogs.info")
 
             # Verify response was sent
             assert interaction.response.defer.called or interaction.followup.send.called
@@ -87,10 +87,10 @@ class TestOwnerCogLoad:
             type(bot),
             "extensions",
             new_callable=PropertyMock,
-            return_value={"cogs.test": MagicMock()},
+            return_value={"cogs.info": MagicMock()},
         ):
             # Call the command using callback pattern
-            await cog.load_cog.callback(cog, interaction, cog="cogs.test")
+            await cog.load_cog.callback(cog, interaction, cog="cogs.info")
 
             # Verify load_extension was NOT called
             bot.load_extension.assert_not_called()
@@ -403,7 +403,7 @@ class TestOwnerCogSQL:
         bot = await TestSetup.create_test_bot()
 
         # Mock database fetch
-        bot.db.fetch = AsyncMock(
+        bot.db.fetch_read_only = AsyncMock(
             return_value=[{"id": 1, "name": "test1"}, {"id": 2, "name": "test2"}]
         )
 
@@ -418,8 +418,8 @@ class TestOwnerCogSQL:
             cog, interaction, query="SELECT * FROM test", allow_modifications=False
         )
 
-        # Verify database fetch was called
-        bot.db.fetch.assert_called_once()
+        # Verify the query ran in a read-only transaction
+        bot.db.fetch_read_only.assert_called_once()
 
         # Cleanup
         await TestTeardown.teardown_bot(bot)

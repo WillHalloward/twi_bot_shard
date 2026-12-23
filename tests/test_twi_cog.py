@@ -312,19 +312,12 @@ async def test_colored_text_command() -> bool:
     # Create a mock interaction
     interaction = MockInteractionFactory.create()
 
-    # Mock PIL Image operations
-    with patch("PIL.Image.open") as mock_image_open:
-        mock_image = MagicMock()
-        mock_image.size = (100, 100)
-        mock_image.save = MagicMock()
-        mock_image_open.return_value = mock_image
-
-        with (
-            patch("os.path.exists", return_value=True),
-            patch("os.listdir", return_value=["test_image.png"]),
-        ):
-            # Call the command's callback directly
-            await cog.colored_text.callback(cog, interaction)
+    with (
+        patch("os.path.exists", return_value=True),
+        patch("os.listdir", return_value=["test_image.png"]),
+    ):
+        # Call the command's callback directly
+        await cog.colored_text.callback(cog, interaction)
 
     # Verify the response was sent
     interaction.response.send_message.assert_called_once()

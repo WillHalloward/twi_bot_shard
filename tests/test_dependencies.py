@@ -20,7 +20,6 @@ def check_import(module_name) -> bool | None:
     [
         "aiohttp",
         "discord",
-        "PIL",  # pillow
         "googleapiclient",  # google-api-python-client
         "AO3",  # ao3-api
         "asyncpg",
@@ -38,7 +37,6 @@ def main() -> None:
     dependencies = [
         "aiohttp",
         "discord",
-        "PIL",  # pillow
         "googleapiclient",  # google-api-python-client
         "AO3",  # ao3-api
         "asyncpg",

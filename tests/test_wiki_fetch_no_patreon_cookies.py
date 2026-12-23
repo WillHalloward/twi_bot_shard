@@ -42,7 +42,7 @@ async def test_fetch_wiki_sends_no_cookies_headers_or_proxy(
     url = "https://thewanderinginn.fandom.com/api.php?action=query"
     assert await twi.fetch_wiki(session, url) == '{"query": {}}'
 
-    session.get.assert_called_once_with(url)
+    session.get.assert_called_once_with(url, params=None)
 
 
 def test_twi_no_longer_imports_patreon_fetch() -> None:

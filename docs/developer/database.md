@@ -422,7 +422,7 @@ A query caching mechanism reduces database load for frequently accessed data.
 
 - **Max Size**: 2000 query results
 - **Default TTL**: 5 minutes (300 seconds)
-- **Cache Invalidation**: Automatic invalidation when tables are modified
+- **Opt-in**: results are cached only when the caller passes `use_cache=True`; a cached result can be up to 5 minutes old
 
 ### Cached Methods
 
@@ -434,17 +434,17 @@ The following database methods support caching:
 ### Cache Control
 
 Control caching behavior with these parameters:
-- `use_cache`: Whether to use cache for a specific query (default: True)
+- `use_cache`: Whether to use cache for a specific query (default: False)
 - `invalidate_cache`: Whether to invalidate cache for affected tables when executing a modification query (default: True)
 
 ### Usage Examples
 
 ```python
-# Fetch data with caching (default)
+# Fetch current data (default)
 results = await db.fetch("SELECT * FROM messages WHERE channel_id = $1", channel_id)
 
-# Fetch data without caching
-results = await db.fetch("SELECT * FROM messages WHERE channel_id = $1", channel_id, use_cache=False)
+# Accept a result that is up to 5 minutes old
+results = await db.fetch("SELECT * FROM messages WHERE channel_id = $1", channel_id, use_cache=True)
 
 # Get cache statistics
 stats = await db.get_cache_stats()

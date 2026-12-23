@@ -7,7 +7,6 @@ with connection pooling and other optimizations.
 import asyncio
 import logging
 import time
-from collections import defaultdict
 from typing import Any
 
 import aiohttp
@@ -45,11 +44,6 @@ class RateLimiter:
         self._buckets: dict[str, tuple[float, float]] = {}
         self._lock = asyncio.Lock()
 
-        # Queues for waiting requests when rate limited
-        self._waiting_requests: defaultdict[str, list[asyncio.Future]] = defaultdict(
-            list
-        )
-
     async def acquire(self, domain: str) -> None:
         """Acquire a token for a request to the specified domain.
 
@@ -58,72 +52,27 @@ class RateLimiter:
         Args:
             domain: The domain to acquire a token for.
         """
-        async with self._lock:
-            # Get rate limits for this domain
-            rate, burst = self.per_domain_limits.get(
-                domain, (self.default_rate, self.default_burst)
-            )
+        rate, burst = self.per_domain_limits.get(
+            domain, (self.default_rate, self.default_burst)
+        )
 
-            # Initialize bucket if not exists
-            if domain not in self._buckets:
-                self._buckets[domain] = (burst, time.time())
+        # Loop until this caller has taken a token itself. Waiting for somebody
+        # else to hand one over can wait forever if that hand-over is missed.
+        while True:
+            async with self._lock:
+                now = time.monotonic()
+                tokens, last_refill = self._buckets.get(domain, (burst, now))
+                tokens = min(burst, tokens + (now - last_refill) * rate)
 
-            # Refill the bucket
-            tokens, last_refill = self._buckets[domain]
-            now = time.time()
-            elapsed = now - last_refill
-            tokens = min(burst, tokens + elapsed * rate)
+                if tokens >= 1:
+                    self._buckets[domain] = (tokens - 1, now)
+                    return
 
-            # If we have a token, consume it and return immediately
-            if tokens >= 1:
-                self._buckets[domain] = (tokens - 1, now)
-                return
-
-            # Calculate wait time until next token
-            wait_time = (1 - tokens) / rate
-            self._buckets[domain] = (0, now)
-
-            # Create a future to wait on
-            future: asyncio.Future[Any] = asyncio.Future()
-            self._waiting_requests[domain].append(future)
+                self._buckets[domain] = (tokens, now)
+                wait_time = (1 - tokens) / rate
 
             self.logger.debug(f"Rate limited for {domain}, waiting {wait_time:.2f}s")
-
-        # Schedule token release
-        asyncio.create_task(self._release_token(domain, wait_time))
-
-        # Wait for our turn
-        await future
-
-    async def _release_token(self, domain: str, wait_time: float) -> None:
-        """Release a token after the specified wait time.
-
-        Args:
-            domain: The domain to release a token for.
-            wait_time: Time to wait before releasing the token.
-        """
-        await asyncio.sleep(wait_time)
-
-        async with self._lock:
-            # Update the bucket
-            tokens, last_refill = self._buckets[domain]
-            now = time.time()
-            elapsed = now - last_refill
-            rate, burst = self.per_domain_limits.get(
-                domain, (self.default_rate, self.default_burst)
-            )
-            tokens = min(burst, tokens + elapsed * rate)
-
-            # If we have waiting requests and tokens, release one
-            if self._waiting_requests[domain] and tokens >= 1:
-                future = self._waiting_requests[domain].pop(0)
-                if not future.done():
-                    future.set_result(None)
-
-                # Update bucket
-                self._buckets[domain] = (tokens - 1, now)
-
-                self.logger.debug(f"Released token for {domain}")
+            await asyncio.sleep(wait_time)
 
 
 class CircuitBreaker:
