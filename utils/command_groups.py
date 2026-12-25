@@ -10,6 +10,7 @@ Groups defined here:
     - gallery_admin: Gallery-specific administration commands
 """
 
+import discord
 from discord import app_commands
 
 # Admin group - Owner-only commands for bot administration
@@ -20,7 +21,11 @@ admin = app_commands.Group(
 
 # Mod group - Server moderation commands
 # These commands are for server moderators and staff
-mod = app_commands.Group(name="mod", description="Server moderation commands")
+mod = app_commands.Group(
+    name="mod",
+    description="Server moderation commands",
+    default_permissions=discord.Permissions(ban_members=True),
+)
 
 # Gallery admin group - Gallery-specific administration
 # These commands are for managing the gallery system

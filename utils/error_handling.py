@@ -120,7 +120,7 @@ SENSITIVE_PATTERNS: list[Pattern] = [
     re.compile(r"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b"),
     # File paths
     re.compile(r'[A-Za-z]:\\(?:[^\\/:*?"<>|\r\n]+\\)*[^\\/:*?"<>|\r\n]*'),
-    re.compile(r"/(?:[^/]+/)*[^/]+"),
+    re.compile(r"(?:^|(?<=[\s(\['\"`=,]))/(?:[A-Za-z0-9._-]+/)+[A-Za-z0-9._-]+"),
     # JSON web tokens
     re.compile(r"eyJ[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}\.[a-zA-Z0-9_-]{10,}"),
 ]

@@ -216,7 +216,7 @@ The bot implements a comprehensive error handling strategy:
    - Always use parameterized queries to prevent SQL injection
    - Use transactions for multiple related operations
    - Prefer repositories over raw queries for model operations
-   - Use `bot.db` for complex queries or bulk operations
+   - Use `bot.db` for complex queries or bulk operations (`fetch`/`fetchrow`/`fetchval` query caching is opt-in with `use_cache=False` by default; pass `use_cache=True` only when a result up to 5 minutes old is acceptable)
    - Connection pooling is automatic; don't create new connections
 
 ### Database Timestamps

@@ -54,7 +54,7 @@ from utils.error_handling import handle_interaction_errors
 from utils.exceptions import ExternalServiceError
 from utils.logging import RequestContext, TimingContext
 from utils.permissions import (
-    is_bot_channel,
+    app_is_bot_channel,
 )
 
 # Hard ceiling on Patreon pagination. The poll feed is only a few dozen pages;
@@ -1178,12 +1178,12 @@ class PollCog(commands.Cog, name="Poll"):  # type: ignore[call-arg]  # stub
     @app_commands.describe(
         year="The year to list polls from (defaults to current year)"
     )
-    @commands.check(is_bot_channel)
+    @app_commands.check(app_is_bot_channel)
     @handle_interaction_errors
     async def poll_list(
         self,
         interaction: discord.Interaction,
-        year: int = datetime.now(UTC).year,
+        year: int | None = None,
     ) -> None:
         """Display a list of polls from the specified year.
 
@@ -1194,6 +1194,8 @@ class PollCog(commands.Cog, name="Poll"):  # type: ignore[call-arg]  # stub
             interaction: The Discord interaction object
             year: The year to list polls from (defaults to current year)
         """
+        if year is None:
+            year = datetime.now(UTC).year
         self.logger.info(
             "poll_list_command_started",
             user_id=interaction.user.id,

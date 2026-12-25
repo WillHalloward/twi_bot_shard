@@ -49,8 +49,8 @@ class QueryCache:
 The `cached_query` decorator makes it easy to apply caching to database query methods:
 
 ```python
-@cached_query(ttl=300)  # Cache results for 5 minutes
-async def fetch(self, query, *args, use_cache=True):
+@cached_query(ttl=300)  # Cache results for 5 minutes when caller opts in
+async def fetch(self, query, *args, use_cache=False):
     # Execute query and return results
 ```
 
@@ -67,7 +67,7 @@ self.cache = QueryCache(
 )
 ```
 
-The database methods `fetch`, `fetchrow`, and `fetchval` are decorated with `@cached_query` to enable caching of query results.
+The database methods `fetch`, `fetchrow`, and `fetchval` are decorated with `@cached_query` and default to `use_cache=False` (opt-in caching) so reads always see fresh data unless a caller explicitly opts in to a result up to 5 minutes old.
 
 ## Cache Invalidation
 
@@ -97,16 +97,16 @@ print(f"Cache hit rate: {cache_stats['hit_rate']:.2f}%")
 
 ## Best Practices
 
-1. **Use the built-in database methods**: The methods `fetch`, `fetchrow`, and `fetchval` in the `Database` class are already configured to use caching.
+1. **Use the built-in database methods**: The methods `fetch`, `fetchrow`, and `fetchval` in the `Database` class support opt-in caching via `use_cache=True` and default to `use_cache=False` (always reading fresh data).
 
-2. **Control caching behavior**: You can control whether a query uses the cache with the `use_cache` parameter:
+2. **Control caching behavior**: Caching is opt-in — pass `use_cache=True` only when a result up to 5 minutes old is acceptable (never for `INSERT/UPDATE/DELETE ... RETURNING` or reads that must reflect recent writes):
 
    ```python
-   # Use cache (default)
+   # Fresh read (default: use_cache=False)
    results = await self.bot.db.fetch("SELECT * FROM example")
-   
-   # Skip cache for this query
-   results = await self.bot.db.fetch("SELECT * FROM example", use_cache=False)
+
+   # Opt in to cached result (up to 5 minutes old)
+   results = await self.bot.db.fetch("SELECT * FROM example", use_cache=True)
    ```
 
 3. **Custom TTL**: You can specify a custom TTL for specific queries by modifying the `@cached_query` decorator:

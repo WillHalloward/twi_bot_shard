@@ -78,6 +78,7 @@ class StatsCatchupMixin(StatsMixinBase):
 
     def _init_catchup(self) -> None:
         self._catchup_task: asyncio.Task[None] | None = None
+        self._catchup_needed = False
         self._disconnected_at: datetime | None = None
         # Set when the first pass is over, so the daily report can wait for it.
         self._catchup_settled = asyncio.Event()
@@ -136,7 +137,12 @@ class StatsCatchupMixin(StatsMixinBase):
 
     def _start_catchup(self) -> None:
         if self._catchup_task is None or self._catchup_task.done():
+            self._catchup_needed = False
             self._catchup_task = asyncio.create_task(self._run_catchup())
+        else:
+            # A new reconnect gap arrived while catch-up is already running;
+            # make sure _run_catchup runs another pass before exiting.
+            self._catchup_needed = True
 
     async def _stop_catchup(self) -> None:
         if self._catchup_task is not None:
@@ -153,7 +159,11 @@ class StatsCatchupMixin(StatsMixinBase):
                 if attempt:
                     await asyncio.sleep(RETRY_SECONDS)
                 try:
-                    messages += await self._catch_up_once()
+                    while True:
+                        self._catchup_needed = False
+                        messages += await self._catch_up_once()
+                        if not self._catchup_needed:
+                            break
                     left = await self.bot.db.fetchval(
                         "SELECT count(*) FROM message_catchup"
                     )
@@ -175,11 +185,22 @@ class StatsCatchupMixin(StatsMixinBase):
 
     async def _catch_up_once(self) -> int:
         """Work through every waiting channel once; return the messages handled."""
-        await self._split_gap_into_channels()
         messages = 0
-        tried = {WHOLE_SERVER}
+        failed: set[int] = set()
+        tried: set[int] = {WHOLE_SERVER}
+        unavailable_seen = False
         while True:
-            # Read again after each round: archived threads are added on the way.
+            if not unavailable_seen:
+                split_result = await self._split_gap_into_channels()
+                if split_result == "split":
+                    # A new WHOLE_SERVER reconnect gap may cover channels we
+                    # already finished earlier in this pass; re-check them while
+                    # keeping channels that already failed on this attempt out.
+                    tried = {WHOLE_SERVER} | failed
+                elif split_result == "unavailable":
+                    unavailable_seen = True
+            # Read again after each round: archived threads (or a new reconnect
+            # gap) may have been added on the way.
             rows = await self.bot.db.fetch(
                 "SELECT channel_id, after_id FROM message_catchup"
                 " WHERE NOT channel_id = ANY($1::bigint[]) ORDER BY channel_id",
@@ -200,6 +221,7 @@ class StatsCatchupMixin(StatsMixinBase):
                     )
                 except Exception as e:
                     # The row stays, so the channel is tried again later.
+                    failed.add(channel_id)
                     logger.error(
                         "catchup_channel_failed", channel_id=channel_id, error=str(e)
                     )
@@ -208,12 +230,12 @@ class StatsCatchupMixin(StatsMixinBase):
                     "DELETE FROM message_catchup WHERE channel_id = $1", channel_id
                 )
 
-    async def _split_gap_into_channels(self) -> None:
+    async def _split_gap_into_channels(self) -> str:
         after_id = await self.bot.db.fetchval(
             "SELECT after_id FROM message_catchup WHERE channel_id = $1", WHOLE_SERVER
         )
         if after_id is None:
-            return
+            return "none"
         oldest = _snowflake(datetime.now(UTC) - MAX_PERIOD)
         if after_id < oldest:
             logger.warning(
@@ -243,7 +265,8 @@ class StatsCatchupMixin(StatsMixinBase):
         await self._add_channels(channels, after_id)
 
         # During an outage a server can be missing at first: look again later.
-        if any(guild.unavailable for guild in self.bot.guilds):
+        unavailable = any(guild.unavailable for guild in self.bot.guilds)
+        if unavailable:
             logger.warning("catchup_server_unavailable")
         else:
             await self.bot.db.execute(
@@ -255,6 +278,7 @@ class StatsCatchupMixin(StatsMixinBase):
             channels=len(channels),
             unreadable_channels=unreadable,
         )
+        return "unavailable" if unavailable else "split"
 
     async def _add_channels(self, channel_ids: Iterable[int], after_id: int) -> None:
         # A channel that is still waiting from an earlier gap keeps its place.
@@ -322,7 +346,10 @@ class StatsCatchupMixin(StatsMixinBase):
             try:
                 # Most recently archived first.
                 async for thread in channel.archived_threads(limit=None, **options):
-                    if thread.archive_timestamp < since:
+                    if (
+                        thread.archive_timestamp is not None
+                        and thread.archive_timestamp < since
+                    ):
                         break
                     if _may_have_news(thread, after_id):
                         found.append(thread.id)
@@ -337,8 +364,10 @@ class StatsCatchupMixin(StatsMixinBase):
 
     async def _save_page(self, page: list[discord.Message]) -> None:
         saved, errors = await _flush_message_batch(self.bot, page)
-        if errors and not saved:
-            raise RuntimeError(f"none of {errors} messages could be saved")
+        if errors:
+            raise RuntimeError(
+                f"{errors} of {saved + errors} messages could not be saved"
+            )
 
         # A message can be deleted or edited after the page was fetched but
         # before it was saved. The live listener then found no row to update.

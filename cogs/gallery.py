@@ -47,6 +47,15 @@ discord_file_pattern = (
 VIEW_TIMEOUT = 180.0
 
 
+def _safe_attachment_filename(name: str) -> str:
+    """Sanitize a filename so Discord's stored name matches ``attachment://``."""
+    base = os.path.basename(name)
+    stem, ext = os.path.splitext(base)
+    safe_stem = re.sub(r"[^A-Za-z0-9._-]", "_", stem).strip("._") or "file"
+    safe_ext = re.sub(r"[^A-Za-z0-9.]", "", ext)
+    return f"{safe_stem}{safe_ext}"
+
+
 class RepostModal(discord.ui.Modal, title="Repost"):  # type: ignore[call-arg]  # discord.py stubs reject title=
     def __init__(
         self, mention: str, jump_url: str, title: str, extra_description=None
@@ -1150,13 +1159,14 @@ class GalleryCog(BaseCog, name="Gallery & Mementos"):  # type: ignore[call-arg] 
                 )
                 for image in sorted(os.listdir("temp_files")):
                     if image.startswith(str(tweet_id)) and not image.endswith(".mp4"):
-                        file = discord.File(f"temp_files/{image}")
+                        safe_name = _safe_attachment_filename(image)
+                        file = discord.File(f"temp_files/{image}", filename=safe_name)
                         embed = discord.Embed(
                             title=menu.title_item,
                             description=f"{menu.description_item}\n{content}",
                             url=url,
                         )
-                        embed.set_image(url=f"attachment://{image}")
+                        embed.set_image(url=f"attachment://{safe_name}")
                         if creator_links:
                             for link in creator_links:
                                 if repost_channel.is_nsfw() or not link.nsfw:
@@ -1346,12 +1356,13 @@ class GalleryCog(BaseCog, name="Gallery & Mementos"):  # type: ignore[call-arg] 
                             inline=False,
                         )
                 embed.set_thumbnail(url=message.author.display_avatar.url)
+                safe_name = _safe_attachment_filename(name)
                 mime_type, _ = mimetypes.guess_type(name)
                 if mime_type and mime_type.startswith("image/"):
-                    embed.set_image(url=f"attachment://{name}")
+                    embed.set_image(url=f"attachment://{safe_name}")
                     embeds.append(embed)
                 last_embed = embed
-                files.append(discord.File(path))
+                files.append(discord.File(path, filename=safe_name))
                 batch_size += size
 
             await repost_channel.send(embeds=embeds or [last_embed], files=files)

@@ -297,7 +297,7 @@ class GalleryDataExtractor:
                 return "nsfw"
 
         # Check for spoiler attachments (conservative approach)
-        if any(att.is_spoiler for att in message.attachments):
+        if any(att.is_spoiler() for att in message.attachments):
             return "nsfw"
 
         return "sfw"  # Default to SFW
