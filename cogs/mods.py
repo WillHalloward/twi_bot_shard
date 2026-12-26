@@ -16,6 +16,7 @@ from utils.exceptions import (
     ResourceNotFoundError,
     ValidationError,
 )
+from utils.permissions import app_moderator_check
 from utils.webhook_manager import WebhookManager
 
 # Discord's default per-attachment upload limit for non-Nitro tiers. Above this
@@ -57,7 +58,7 @@ class ModCogs(commands.Cog):
     @mod.command(
         name="reset", description="Resets the cooldown of a command for a user"
     )
-    @app_commands.default_permissions(ban_members=True)
+    @app_commands.check(app_moderator_check)
     @handle_interaction_errors
     async def reset(self, interaction: discord.Interaction, command: str) -> None:
         """Reset the cooldown of a specific command for the user.
@@ -122,7 +123,7 @@ class ModCogs(commands.Cog):
             ) from e
 
     @mod.command(name="state", description="Post an official moderator message")
-    @app_commands.default_permissions(ban_members=True)
+    @app_commands.check(app_moderator_check)
     @handle_interaction_errors
     async def state(self, interaction: discord.Interaction, message: str) -> None:
         """Post an official moderator message with proper formatting and attribution.
@@ -205,7 +206,6 @@ class ModCogs(commands.Cog):
                         embed = discord.Embed(
                             title="New attachment",
                             url=message.jump_url,
-                            description=f"content: {message.content}",
                         )
                         file = await attachment.to_file(spoiler=attachment.is_spoiler())
                         embed.set_image(url=f"attachment://{attachment.filename}")

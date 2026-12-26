@@ -298,9 +298,10 @@ class TestAO3APIIntegration:
         interaction.response.defer.assert_not_awaited()
         interaction.response.send_message.assert_awaited_once()
         args, _ = interaction.response.send_message.await_args
-        # The validation message contains an example URL, which the redaction
-        # detector flags as sensitive, so the sanitized form is sent instead.
-        assert args[0] == "ValidationError error occurred. Details have been logged."
+        assert (
+            args[0]
+            == "Invalid input: Please provide a valid AO3 work URL (e.g., https://archiveofourown.org/works/12345)"
+        )
 
     async def test_ao3_authentication_error(self) -> None:
         """An AO3 fetch failure is sanitized into the generic error message."""
